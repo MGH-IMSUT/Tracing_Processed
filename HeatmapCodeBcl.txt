@@ -1,0 +1,96 @@
+library(ComplexHeatmap)
+library(circlize)
+library(grid)
+library(readxl)
+
+# ── Load data ─────────────────────────────────────────────────────────────────
+XLSX <- "Bcl.xlsx"
+Data <- as.data.frame(read_excel(XLSX, sheet = "BC"))
+rownames(Data) <- paste0(Data[[1]], Data$Center)   # column 1 (Ex1, Ex2, Ex3) is not unique
+# column 2 is Center (string); value columns are 3:30 (P4 to MPP4)
+Data_mat1 <- as.matrix(Data[, 3:30])
+is_gtg    <- startsWith(Data$Center, "GTG")
+
+col_fun <- colorRamp2(c(-4, -2, 0), c("blue", "white", "red"))
+
+cat("読み込み:", nrow(Data_mat1), "行  (GTG:", sum(is_gtg),
+    " GAC:", sum(!is_gtg), ")\n\n")
+
+
+# ── Step 1: fix cluster numbers with km = 9, seed = 0 ────────────────────────
+set.seed(0)
+ht0 <- Heatmap(Data_mat1, name = "log10(Frequency)", km = 9, col = col_fun,
+               cluster_columns = FALSE, show_row_names = FALSE,
+               show_column_names = TRUE)
+ht0_drawn <- draw(ht0)
+
+row_idx_list <- row_order(ht0_drawn)   # names = km cluster names, order = drawing order
+
+cluster_numbers <- rep(NA_integer_, nrow(Data_mat1))
+for (nm in names(row_idx_list)) {
+  cluster_numbers[row_idx_list[[nm]]] <- as.integer(nm)
+}
+
+cat("Step 1 — クラスタ名 (描画順):", names(row_idx_list), "\n")
+cat("          サイズ            :", lengths(row_idx_list), "\n")
+cat("          クラスタ番号順のn :", as.integer(table(cluster_numbers)), "\n\n")
+
+
+# ── Step 2: drop clusters 1, 2 and 3, order the remaining 6 as in the figure ─
+# 9 Ly-MPPs, 8 My-HSCs, 7 balanced-HSCs, 4 TMPs, 5 MyRPs, 6 B-MPPs
+DROP     <- c(1, 2, 3)
+CL_ORDER <- c(9, 8, 7, 4, 5, 6)
+
+keep <- cluster_numbers %in% CL_ORDER
+
+cat("Step 2 — 除去 (cluster", DROP, "):", sum(!keep), "行\n")
+cat("          残り              :", sum(keep), "行\n")
+cat("            GTG             :", sum(keep &  is_gtg), "行\n")
+cat("            GAC             :", sum(keep & !is_gtg), "行\n\n")
+
+flat_order <- function(sel) {
+  unlist(lapply(CL_ORDER, function(c) {
+    idx <- row_idx_list[[as.character(c)]]
+    idx[sel[idx]]
+  }))
+}
+
+o_nt   <- flat_order(!is_gtg)   # GAC = NT-sgRNA
+o_hhex <- flat_order( is_gtg)   # GTG = Hhex-sgRNA
+
+
+# ── Step 3: NT / Hhex side by side (same height, one legend) ─────────────────
+H <- unit(12, "cm")
+W <- unit(8,  "cm")
+
+make_ht <- function(o, title, show_legend) {
+  Heatmap(
+    Data_mat1[o, , drop = FALSE],
+    name                = "log10(Frequency)",
+    col                 = col_fun,
+    cluster_rows        = FALSE,
+    cluster_columns     = FALSE,
+    show_row_names      = FALSE,
+    show_column_names   = TRUE,
+    height              = H,
+    width               = W,
+    column_title        = title,
+    show_heatmap_legend = show_legend
+  )
+}
+
+ht_nt   <- make_ht(o_nt,   "NT-sgRNA+Bcl2-OE",   TRUE)
+ht_hhex <- make_ht(o_hhex, "Hhex-sgRNA+Bcl2-OE", FALSE)
+
+grid.newpage()
+pushViewport(viewport(layout = grid.layout(nrow = 1, ncol = 2)))
+
+pushViewport(viewport(layout.pos.row = 1, layout.pos.col = 1))
+draw(ht_nt, newpage = FALSE)
+popViewport()
+
+pushViewport(viewport(layout.pos.row = 1, layout.pos.col = 2))
+draw(ht_hhex, newpage = FALSE)
+popViewport()
+
+popViewport()
