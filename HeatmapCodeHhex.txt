@@ -4,9 +4,9 @@ library(grid)
 library(readxl)
 
 # ── Load data ─────────────────────────────────────────────────────────────────
-XLSX <- "HhexKO.xlsx"
+XLSX <- "Hhex.xlsx"
 Data <- as.data.frame(read_excel(XLSX, sheet = "BC"))
-rownames(Data) <- Data[[1]]                # column 1 (Ex1-1, Ex1-2, ...) is unique
+rownames(Data) <- paste0(Data[[1]], Data$Center)   # column 1 (Ex1, Ex2, ...) is not unique; join it with the barcode
 # column 2 is Center (string); value columns are 3:30 (P4 to MPP4)
 Data_mat1 <- as.matrix(Data[, 3:30])
 is_gtg    <- startsWith(Data$Center, "GTG")
@@ -63,7 +63,7 @@ o_other <- flat_order(!is_gtg)
 
 # ── Step 3: GTG / non-GTG side by side (same height, one legend) ─────────────
 H <- unit(12, "cm")   # body height shared by both panels
-W <- unit(8,  "cm")   # body width shared by both panels (legend space no longer squeezes the left panel)
+W <- unit(8,  "cm")   # body width shared by both panels
 
 make_ht <- function(o, title, show_legend) {
   Heatmap(
