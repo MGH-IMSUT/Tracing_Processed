@@ -1,0 +1,91 @@
+library(ComplexHeatmap)
+library(circlize)
+library(grid)
+library(readxl)
+
+# ── Load data ─────────────────────────────────────────────────────────────────
+# B.xlsx : primary transplantation (B1-B4 -> Ex1-Ex4)
+# Bs.xlsx: secondary (B1s-B3s -> Ex1-Ex3), from run_static_barcode.sh with BARCODE_PREFIX=GTG
+# sheet BC: column 1 = Ex, column 2 = Center, columns 3:30 = P4 ... MPP4 (log10 frequency, -4 = not detected)
+pri <- as.data.frame(read_excel("B.xlsx",  sheet = "BC"))
+sec <- as.data.frame(read_excel("Bs.xlsx", sheet = "BC"))
+rownames(pri) <- paste0(pri[[1]], pri$Center)          # Ex + Center (Ex alone is not unique)
+rownames(sec) <- paste0(sec[[1]], sec$Center)
+col_fun <- colorRamp2(c(-4, -2, 0), c("blue", "white", "red"))
+
+
+# ── Step 1: HSC clones of the primary, km = 4, seed = 9 ──────────────────────
+# c1 P-HSCs, c2 PRG-HSCs, c3 PRGB-HSCs, c4 balanced-HSCs
+hsc     <- pri[pri$HSC > -4, ]                          # clones detected in HSC (all 4 mice)
+hsc_mat <- as.matrix(hsc[, 3:30])
+
+set.seed(9)
+ht_hsc <- draw(Heatmap(hsc_mat, name = "log10(Frequency)", km = 4, col = col_fun,
+                       cluster_columns = FALSE, show_row_names = FALSE))
+hsc_cluster <- setNames(rep(NA_integer_, nrow(hsc_mat)), rownames(hsc_mat))
+for (nm in names(row_order(ht_hsc))) hsc_cluster[row_order(ht_hsc)[[nm]]] <- as.integer(nm)
+cat("HSC clones:", nrow(hsc_mat), " per cluster:", table(hsc_cluster), "\n")
+
+
+# ── Step 2: HSC clones also found in the secondary (secondarily transplantable) ─
+ids      <- rownames(hsc)[rownames(hsc) %in% rownames(sec)]   # primary row order kept
+pri_mat  <- as.matrix(pri[ids, 3:30])
+sec_mat  <- as.matrix(sec[ids, 3:30])
+colnames(sec_mat) <- colnames(pri_mat)
+cat("secondarily transplantable:", length(ids), "\n")
+
+
+# ── Step 3: cluster the secondary values, km = 9, seed = 0 ───────────────────
+set.seed(0)
+ht_sec  <- draw(Heatmap(sec_mat, name = "log10(Frequency)", km = 9, col = col_fun,
+                        cluster_columns = FALSE, show_row_names = FALSE))
+sec_ro <- row_order(ht_sec)                           # names = secondary cluster numbers
+
+# secondary clusters in drawing order, except cluster 2 (B-MPP-like), which goes to the bottom
+SEC_ORDER <- c(1, 3, 4, 5, 8, 9, 7, 6, 2)
+sec_order <- unlist(sec_ro[as.character(SEC_ORDER)])   # rows within a cluster keep the heatmap order
+
+
+# ── Step 4: keep this secondary order, group by primary HSC cluster c1-c4 ────
+CL_ORDER <- c(1, 2, 3, 4)                               # P-, PRG-, PRGB-, balanced-HSCs
+grp <- hsc_cluster[ids]
+o   <- unlist(lapply(CL_ORDER, function(c) sec_order[grp[sec_order] == c]))
+cat("rows per group:", table(factor(grp[o], CL_ORDER)), "\n")
+
+# P12 and R12 of the secondary are not shown (columns left out of the drawing; the k-means of Step 3 used them)
+HIDE <- c("P12", "R12")
+sec_show <- sec_mat[, setdiff(colnames(sec_mat), HIDE)]
+
+
+# ── Step 5: primary / secondary side by side ─────────────────────────────────
+H <- unit(12, "cm")
+W <- unit(8,  "cm")
+split <- factor(grp[o], levels = CL_ORDER)
+
+make_ht <- function(m, title, show_legend) {
+  Heatmap(
+    m[o, , drop = FALSE],
+    name                = "log10(Frequency)",
+    col                 = col_fun,
+    cluster_rows        = FALSE,
+    cluster_columns     = FALSE,
+    row_split           = split,
+    row_title           = NULL,
+    show_row_names      = FALSE,
+    show_column_names   = TRUE,
+    height              = H,
+    width               = W * ncol(m) / 28,   # same column width in both panels
+    column_title        = title,
+    show_heatmap_legend = show_legend
+  )
+}
+
+grid.newpage()
+pushViewport(viewport(layout = grid.layout(nrow = 1, ncol = 2)))
+pushViewport(viewport(layout.pos.row = 1, layout.pos.col = 1))
+draw(make_ht(pri_mat,  "primary transplantation",   TRUE),  newpage = FALSE)
+popViewport()
+pushViewport(viewport(layout.pos.row = 1, layout.pos.col = 2))
+draw(make_ht(sec_show, "secondary transplantation", FALSE), newpage = FALSE)
+popViewport()
+popViewport()
