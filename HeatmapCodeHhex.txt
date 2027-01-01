@@ -5,7 +5,7 @@ library(readxl)
 
 # ── Load data ─────────────────────────────────────────────────────────────────
 XLSX <- "HhexKO.xlsx"
-Data <- as.data.frame(read_excel(XLSX, sheet = "HhexKO"))
+Data <- as.data.frame(read_excel(XLSX, sheet = "BC"))
 rownames(Data) <- Data[[1]]                # column 1 (Ex1-1, Ex1-2, ...) is unique
 # column 2 is Center (string); value columns are 3:30 (P4 to MPP4)
 Data_mat1 <- as.matrix(Data[, 3:30])
