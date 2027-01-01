@@ -4,7 +4,7 @@ library(readxl)
 
 Data <- as.data.frame(read_excel("B.xlsx", sheet = "BC"))
 rownames(Data) <- paste0(Data[[1]], Data$Center)  # Ex + Center (Ex alone is not unique)
-Data <- Data[Data$HSC > -4, ]                     # keep rows with HSC > -2 only
+Data <- Data[Data$HSC > -4, ]                     # keep rows with HSC > -4 only
 Data_mat1 <- as.matrix(Data[, 3:30])              # 28 value columns: P4 to MPP4
 
 set.seed(9)
